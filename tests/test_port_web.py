@@ -189,6 +189,23 @@ class PortWebTests(unittest.TestCase):
         self.assertIn(u'无法保存', html)
         self.assertEqual(self.state()['aiAntiAirLevel'], 5)
 
+    def test_offline_settings_choose_dispersion_style(self):
+        html = self.page('settings')
+        self.assertIn(u'<option value="lesta" selected>', html)
+        html = self.page('settings', form=self.form('settings'), operation='dispersionStyle',
+                         style='wargaming')
+        self.assertIn(u'散布风格已保存', html)
+        self.assertEqual(port_store.load_profile(self.path, self.prefs)['dispersionStyle'],
+                         'wargaming')
+        self.assertIn(u'<option value="wargaming" selected>', html)
+        html = self.page('settings', form=self.form('settings'), operation='dispersionStyle',
+                         style='unknown')
+        self.assertIn(u'无法保存', html)
+        self.assertEqual(self.state()['dispersionStyle'], 'wargaming')
+        self.page('settings', form=self.form('settings'), operation='dispersionStyle',
+                  style='lesta')
+        self.assertNotIn('dispersionStyle', self.state())
+
     def test_player_name_is_validated_saved_and_read_as_unicode(self):
         from native_bootstrap import player_name, player_name_bytes
         name = u'海风 07'

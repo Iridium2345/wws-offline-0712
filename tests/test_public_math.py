@@ -1,4 +1,5 @@
 """Synthetic gunnery cases. No login, game files or saved profile needed."""
+import math
 import os
 import random
 import sys
@@ -45,6 +46,37 @@ class GunneryTests(unittest.TestCase):
             for _ in range(256):
                 x, y = spread.point(rng, (4., 2.), dict(self.profile, normal=normal))
                 self.assertLessEqual((x/4.)**2 + (y/2.)**2, 1.)
+
+    def test_dispersion_styles_share_one_interface(self):
+        lesta = spread.style('lesta')
+        wargaming = spread.style('wargaming')
+        for strategy in (lesta, wargaming):
+            self.assertTrue(callable(strategy.scale))
+            self.assertTrue(callable(strategy.point))
+        self.assertEqual(lesta.scale(.93, False), .93)
+        self.assertEqual(lesta.scale(.93, True), .93)
+        self.assertEqual(wargaming.scale(.93, False), .93)
+        self.assertAlmostEqual(wargaming.scale(.93, True), .93 ** 3)
+        twice = spread.style('wargaming2')
+        self.assertEqual(twice.scale(.93, False), .93)
+        self.assertAlmostEqual(twice.scale(.93, True), .93 ** 2)
+        self.assertIsInstance(twice, spread.WargamingDispersion)
+        self.assertRaises(ValueError, spread.style, 'unknown')
+
+    def test_wargaming_draw_matches_reverse_engineered_sigma_quantiles(self):
+        rng = random.Random(1219756)
+        strategy = spread.style('wargaming')
+        for normal in (True, False):
+            radii = []
+            for _ in range(20000 if normal else 256):
+                x, y = strategy.point(rng, (4., 2.), dict(self.profile, normal=normal))
+                self.assertLessEqual((x/4.)**2 + (y/2.)**2, 1. + 1e-12)
+                radii.append(math.hypot(x/4., y/2.))
+            if normal:
+                radii.sort()
+                self.assertAlmostEqual(radii[int(.25*len(radii))], .1682, delta=.01)
+                self.assertAlmostEqual(radii[int(.50*len(radii))], .3528, delta=.01)
+                self.assertAlmostEqual(radii[int(.75*len(radii))], .5853, delta=.01)
 
 
 if __name__ == '__main__':

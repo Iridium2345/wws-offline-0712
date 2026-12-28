@@ -18,6 +18,7 @@ from arena_air import (ASSIGN_ORDER, CHANGE_GOAL, CANCEL_ALL, ATTACK_SHIP, ATTAC
 from arena_afterbattle import FIELDS
 from arena_consumables import CONTROL
 from arena_effects import BOT, PLAYER, BOMB
+import arena_dispersion
 import native_bootstrap
 import native_msgpack
 import port_arena
@@ -119,6 +120,15 @@ class Session(unittest.TestCase):
         if sid==HAKURYU:
             self.assertEqual([g['kind'] for g in a.air.groups],['Fighter']*3+['Bomber']*3+['Dive']*2)
         return a.duel
+
+    def test_profile_dispersion_style_reaches_the_battle_effects(self):
+        state = port_store.read(self.db)
+        state['dispersionStyle'] = 'wargaming'
+        with self.db:
+            port_store.save(self.db, state)
+        d = self.play()
+        self.assertEqual(d.effects.dispersion_style,
+                         arena_dispersion.style('wargaming'))
 
     def test_surviving_ally_can_be_watched_only_after_player_sinks(self):
         os.environ['WWS0712_QA_FLEET']='1'

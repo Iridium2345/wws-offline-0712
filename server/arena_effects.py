@@ -2,7 +2,7 @@
 import json
 import math
 import random
-from arena_dispersion import ellipse, point as spread_point
+from arena_dispersion import ellipse, style as dispersion_style
 import os
 from collections import Counter
 from arena_ballistics import METRES_PER_UNIT, FLIGHT_TIME_SCALE, native_time_left, solve_shell, ShellPath
@@ -252,6 +252,7 @@ class Effects(object):
         self.torpedo_visible = None
         self.damage_factors = {}
         self.main_dispersion = {}
+        self.dispersion_style = dispersion_style('lesta')
         self.dispersion_rng = random.Random()
         self.track_potential = False
         self.potential = 0.
@@ -263,7 +264,7 @@ class Effects(object):
                                  graphic=graphic, **extra))
         return self.serial
 
-    def shells(self, now, owner, aim, guns, ammo, mounts, power, secondary=None, modifiers=None, target_shift=1.):
+    def shells(self, now, owner, aim, guns, ammo, mounts, power, secondary=None, modifiers=None, target_shift=1., locked=False):
         item, speed, _, _ = guns['ammo'][ammo]
         source = 'main'+guns['ammoTypes'][ammo]
         if secondary is not None:
@@ -298,16 +299,16 @@ class Effects(object):
             power = int(round(power*value))
         resistance = shell_air_resistance(ammunition) if ammunition else 0.
         mods = modifiers or {}
-        spread = guns.get('radiusFactor',1.)*target_shift
         maximum = guns['distance']
         if secondary is None:
+            modifier = guns.get('radiusFactor',1.)*mods.get('GMIdealRadius',1.)
+            spread = self.dispersion_style.scale(modifier,locked)*target_shift
             spread *= self.main_dispersion.get(owner.identity,PLAYER_MAIN_DISPERSION)
-            spread *= mods.get('GMIdealRadius',1.)
             maximum = mods.get('effectiveRange',maximum*mods.get('GMMaxDist',1.))
             if 'GMMaxDistAbsoluteCap' in mods:
                 maximum = min(maximum,mods['GMMaxDistAbsoluteCap']/BALLISTIC_METRES_PER_UNIT)
         else:
-            spread *= mods.get('GSIdealRadius',1.)
+            spread = guns.get('radiusFactor',1.)*target_shift*mods.get('GSIdealRadius',1.)
             maximum *= mods.get('GSMaxDist',1.)
         # The game's reticle is perpendicular to the on-screen impact vector.
         # Project its vertical offsets onto the water once per salvo. Use the
@@ -330,7 +331,7 @@ class Effects(object):
                     pos = shift(start,owner.yaw,along,across,1.3)
                 else:
                     pos = shift(start, owner.yaw, 3. - 2. * mount, .25 * (barrel - 1), 1.3)
-                across,vertical = spread_point(self.dispersion_rng,radii,profile,guns.get('sigmaFactor',1.))
+                across,vertical = self.dispersion_style.point(self.dispersion_rng,radii,profile,guns.get('sigmaFactor',1.))
                 point = shift(aim,yaw,vertical*projection,across,aim[1]) if spread else aim
                 heading = direction(pos, point)
                 path = max(.5,distance(pos,point))

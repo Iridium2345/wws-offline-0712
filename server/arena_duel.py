@@ -446,7 +446,7 @@ class Duel(object):
         self.sight.fired(PLAYER)
         mods = dict(modifiers,effectiveRange=self.xi.range(self.consumables.gun_range(guns['distance']),once is not None))
         return out + self.effects.shells(self.clock,self.player,target,guns,ammo,mounts,power,modifiers=mods,
-                                         target_shift=self.target_shift.get(self.goal,1.))
+                                         target_shift=self.target_shift.get(self.goal,1.),locked=self.goal!=0)
 
     def reload_group(self, i):
         self.tube_spent[i] = 0

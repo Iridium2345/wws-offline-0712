@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 from arena_air import AirWing
 from arena_codec import ArenaCodec
 from arena_duel import BOT, PLAYER, Duel
+from arena_dispersion import style as dispersion_style
 from arena_effects import CATALOG, MAIN, TORPEDO, minimap, shell_flight_seconds
 from arena_ballistics import NATIVE_TIME_SCALE, NATIVE_TRACER_START_DELAY, solve_shell
 from port_arena import native_ship, opponent, world
@@ -66,6 +67,63 @@ class OceanTests(unittest.TestCase):
             for target,wide,narrow in zip(aim,full,half):
                 self.assertAlmostEqual(narrow,(target+wide)*.5)
         self.assertEqual(impact_points(0.,0),normal)
+
+    def test_wargaming_style_cubes_fitted_modifiers_only_while_locked(self):
+        duel = self.duel
+        aim = (90.,0.,-50.)
+        guns = dict(duel.guns, radiusFactor=.93)
+
+        def impact(strategy, locked, factor=1.):
+            from arena_ballistics import _elevation_cache
+            _elevation_cache.clear()
+            duel.effects.pending = []
+            duel.effects.dispersion_rng.seed(717)
+            duel.effects.dispersion_style = dispersion_style(strategy)
+            duel.effects.main_dispersion[PLAYER] = factor
+            duel.effects.shells(0.,duel.player,aim,guns,0,[0],1,locked=locked)
+            return [shot['point'] for shot in duel.effects.pending]
+
+        lesta_free = impact('lesta', False)
+        self.assertEqual(lesta_free, impact('lesta', True))
+        free = impact('wargaming', False)
+        locked = impact('wargaming', True)
+        self.assertEqual(len(free),3)
+        self.assertNotEqual(free, locked)
+        for wide, narrow in zip(free, locked):
+            for axis in (0,2):
+                self.assertAlmostEqual(narrow[axis]-aim[axis],
+                                       (wide[axis]-aim[axis])*.93*.93, places=5)
+        # The F9 multiplier stays linear and the style does not touch it.
+        half = impact('wargaming', True, .5)
+        for full, cut in zip(locked, half):
+            for axis in (0,2):
+                self.assertAlmostEqual(cut[axis]-aim[axis],(full[axis]-aim[axis])*.5, places=5)
+
+    def test_firing_group_passes_the_real_lock_state_to_the_style(self):
+        duel = self.duel
+        aim = (90.,0.,-50.)
+        guns = dict(duel.guns, radiusFactor=.93)
+        duel.effects.dispersion_style = dispersion_style('wargaming')
+
+        def volley():
+            from arena_ballistics import _elevation_cache
+            _elevation_cache.clear()
+            duel.effects.pending = []
+            duel.effects.dispersion_rng.seed(717)
+            duel.fire_group([0],aim,guns,0,{})
+            return [shot['point'] for shot in duel.effects.pending]
+
+        free = volley()
+        self.assertEqual(duel.goal,0)
+        duel.handle(44,cell('BBq3f',0,3,BOT,-30.,0.,-15.))
+        self.assertEqual(duel.goal,BOT)
+        locked = volley()
+        self.assertEqual(len(free),3)
+        self.assertNotEqual(free, locked)
+        for wide, narrow in zip(free, locked):
+            for axis in (0,2):
+                self.assertAlmostEqual(narrow[axis]-aim[axis],
+                                       (wide[axis]-aim[axis])*.93*.93, places=5)
 
     def test_player_zero_override_shares_its_native_target_and_water_impact(self):
         d = self.duel

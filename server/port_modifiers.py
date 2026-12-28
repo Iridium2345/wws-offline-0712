@@ -13,6 +13,9 @@ CURRENCIES = (('credits','银币'), ('gold','金币'), ('freeXP','全局经验')
 MAX_BALANCE = 0x7fffffff
 DEFAULT_DISPERSION = int(PLAYER_MAIN_DISPERSION*100)
 MAX_DISPERSION = 300
+DISPERSION_STYLES = (('lesta', '莱斯塔'), ('wargaming', 'Wargaming'),
+                     ('wargaming2', 'Wargaming（两次）'))
+DEFAULT_DISPERSION_STYLE = 'lesta'
 AI_AA_LEVELS = ((1, '很弱', .25), (2, '较弱', .5), (3, '标准', 1.),
                 (4, '较强', 1.5), (5, '很强', 2.))
 DEFAULT_AI_AA_LEVEL = 3
@@ -43,6 +46,13 @@ def dispersion_overrides(state):
 
 def dispersion(state, sid):
     return dispersion_overrides(state).get(sid, DEFAULT_DISPERSION)
+
+
+def dispersion_style(state):
+    key = state.get('dispersionStyle', DEFAULT_DISPERSION_STYLE)
+    if key not in dict(DISPERSION_STYLES):
+        raise ValueError('Unknown dispersion style')
+    return key
 
 
 def ai_aa_level(state):
@@ -80,6 +90,15 @@ def apply(state, params):
             raise ValueError('Invalid AI anti-air level')
         state['aiAntiAirLevel'] = level
         return '电脑舰防空火力已保存，下次出战生效。'
+    if operation == 'dispersionStyle':
+        key = _field(params, 'style')
+        if key not in dict(DISPERSION_STYLES):
+            raise ValueError('Unknown dispersion style')
+        if key == DEFAULT_DISPERSION_STYLE:
+            state.pop('dispersionStyle', None)
+        else:
+            state['dispersionStyle'] = key
+        return '散布风格已保存，下次出战生效。'
 
     sid = _integer(params, 'ship', 0xffffffff)
     ship = port_ships.SHIPS.get(sid)

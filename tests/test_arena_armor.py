@@ -112,9 +112,9 @@ class ArmorStrategies(unittest.TestCase):
         row.update(extra)
         return row
 
-    def resolve(self,hits,strategy='wiki',speed=780.):
+    def resolve(self,hits,strategy='wiki',speed=780.,**options):
         from arena_armor_style import style
-        return style(strategy).shell_result(self.ap,hits,speed)
+        return style(strategy).shell_result(self.ap,hits,speed,**options)
 
     def test_stock_style_keeps_the_original_shell_result(self):
         hits = [self.hit(25.,0.,0.,'Cas_Belt'),self.hit(100.,75.,2.,'Cit_Belt')]
@@ -212,6 +212,35 @@ class ArmorStrategies(unittest.TestCase):
         wiki = style('wiki').shell_result(self.ap, hits, 780., roll=.02)
         self.assertEqual((stock['kind'], stock['damage']), ('ricochet', 0))
         self.assertEqual((wiki['kind'], wiki['damage']), ('overpenetration', 1480))
+
+    def test_ricochets_after_penetration_continue_until_the_shell_exits(self):
+        from arena_armor_style import style
+
+        class Hull(object):
+            diameter = 10.
+            plates = {65597: 40.}
+
+            def __init__(self, rows):
+                self.rows = list(rows)
+                self.starts = []
+
+            def trace(self, start, end, position, yaw):
+                self.starts.append(start)
+                return [dict(row) for row in self.rows.pop(0)] if self.rows else []
+
+        def row(at, local):
+            return dict(at=at, material=65597, plate=40., name='Cit_Belt', local=local,
+                        axis=(.5, -.866, 0.), entering=True, normal=(1., 0., 0.), angle=60.)
+
+        hits = [self.hit(25., 0., 0., 'Cas_Belt', local=(0., 0., 0.), axis=(1., 0., 0.)),
+                self.hit(40., 60., 2., 'Cit_Belt', local=(2., 0., 0.), axis=(1., 0., 0.),
+                         normal=(.5, .866, 0.))]
+        armor = Hull([[row(1., (2.5, -.866, 0.))]])
+        result = style('wiki').shell_result(self.ap, hits, 780., armor=armor)
+        self.assertEqual(len(armor.starts), 2)
+        self.assertEqual(result['damage'], 4884 + 4884 + 1480)
+        self.assertEqual([i['kind'] for i in result['instances']],
+                         ['penetration', 'penetration', 'overpenetration'])
 
     def test_unknown_armor_style_is_rejected(self):
         from arena_armor_style import style

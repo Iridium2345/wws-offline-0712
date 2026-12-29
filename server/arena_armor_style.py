@@ -5,12 +5,35 @@ change can be switched back from the local settings page.
 """
 import math
 
-import arena_armor as armor
+import arena_armor as original_armor
 from arena_armor import _ordered_layers, _zone, _compartment, _shares, _location, _inside
 from arena_armor import HULL_DECKS
 from arena_ballistics import METRES_PER_UNIT
 
 NON_CITADEL = ('Bow', 'St', 'SS', 'SSC', 'Cas', 'OCit')
+MAX_BOUNCES = 8
+
+
+def _bounced(armor, hit, direction):
+    """Reflected direction and the crossings after a ricochet.
+
+    The hull mesh is traced from the ricochet point along the mirrored
+    flight direction; distances continue the loaded path.
+    """
+    normal = hit.get('normal')
+    origin = hit.get('local')
+    if armor is None or direction is None or normal is None or origin is None:
+        return None
+    along = sum(a * b for a, b in zip(direction, normal))
+    mirrored = tuple(d - 2. * along * n for d, n in zip(direction, normal))
+    size = math.sqrt(sum(c * c for c in mirrored))
+    if size < 1.e-12:
+        return None
+    mirrored = tuple(c / size for c in mirrored)
+    end = tuple(o + c * armor.diameter for o, c in zip(origin, mirrored))
+    rows = [dict(row, at=hit['at'] + row['at']) for row in armor.trace(origin, end, (0., 0., 0.), 0.)
+            if row['at'] > 1.e-5]
+    return mirrored, _ordered_layers(rows)
 
 
 def _incidence(direction, hit):
@@ -65,20 +88,23 @@ class StockArmor(object):
     """Original local settlement, unchanged."""
     name = 'stock'
 
-    def shell_result(self, shell, crossings, speed, roll=.5, bomb=False, sections=None, factor=1.):
-        return armor.shell_result(shell, crossings, speed, roll, bomb, sections, factor)
+    def shell_result(self, shell, crossings, speed, roll=.5, bomb=False, sections=None, factor=1.,
+                     armor=None):
+        return original_armor.shell_result(shell, crossings, speed, roll, bomb, sections, factor)
 
 
 class WikiArmor(object):
     """Settlement following the public gunnery rules.
 
     A fuze is checked independently of the ricochet roll, a ricochet after
-    penetration adds another penetration instance, and a shell that crossed
-    the hull without detonating still settles as an overpenetration.
+    penetration adds another penetration instance and the shell keeps flying
+    along the mirrored path (armor mesh required to trace it), and a shell that
+    crossed the hull without detonating still settles as an overpenetration.
     """
     name = 'wiki'
 
-    def shell_result(self, shell, crossings, speed, roll=.5, bomb=False, sections=None, factor=1.):
+    def shell_result(self, shell, crossings, speed, roll=.5, bomb=False, sections=None, factor=1.,
+                     armor=None):
         plates = _ordered_layers(crossings)
         if not plates:
             return dict(kind='miss', damage=0)
@@ -156,10 +182,16 @@ class WikiArmor(object):
         crossed_hull = entered_deck = False
         passed = 0
         direction = plates[0].get('axis')
+        anchor = first
         last = {'zone': None}
+        pieces = []
+        bounces = 0
+
+        def finish(result):
+            return combine(pieces + [result]) if pieces else result
 
         def terminal(index, at, stop=False):
-            location = _location(first, at)
+            location = _location(anchor, at)
             zone = _compartment(parts, entered, location, plates[index:])
             if zone is None and stop and entered:
                 zone = entered[-1]
@@ -170,9 +202,11 @@ class WikiArmor(object):
                                plates[index] if stop else plates[index - 1], zone, location)
             return outcome('overpenetration' if crossed_hull else 'shatter', plates[max(0, index - 1)])
 
-        for index, hit in enumerate(plates):
+        index = 0
+        while index < len(plates):
+            hit = plates[index]
             if fuse_at is not None and hit['at'] >= fuse_at:
-                return terminal(index, fuse_at)
+                return finish(terminal(index, fuse_at))
             if not hit.get('entering', True):
                 zone = _zone(hit, parts)
                 if zone is not None:
@@ -180,6 +214,7 @@ class WikiArmor(object):
                     if zone != 'Hull' or not entered:
                         if zone in entered:
                             entered.remove(zone)
+                index += 1
                 continue
             armed_before = fuse_at is not None
             angle, plate = _incidence(direction, hit), hit['plate']
@@ -192,14 +227,27 @@ class WikiArmor(object):
                 ricochet = angle >= high or angle > low and roll < (angle - low) / max(1e-6, high - low)
                 if ricochet:
                     if not entered and not passed:
-                        return outcome('ricochet', hit)
-                    location = _location(first, hit['at'])
+                        return finish(outcome('ricochet', hit))
+                    location = _location(anchor, hit['at'])
                     section = _compartment(parts, entered, location, plates[index:])
                     if section is None and entered:
                         section = entered[-1]
-                    pieces = []
                     if section is not None:
                         pieces.append(outcome('penetration', hit, section, location, total=.33))
+                    bounced = _bounced(armor, hit, direction) if bounces < MAX_BOUNCES else None
+                    if bounced is not None:
+                        direction, rows = bounced
+                        if rows:
+                            anchor = rows[0]
+                            plates = plates[:index + 1] + rows
+                            bounces += 1
+                            index += 1
+                            continue
+                        # The mirrored path crosses nothing more: the shell
+                        # leaves the hull and only an overpenetration remains.
+                        if crossed_hull:
+                            pieces.append(outcome('overpenetration', hit))
+                        return combine(pieces) if pieces else outcome('ricochet', hit)
                     if fuse_at is not None:
                         # The fuse stays lit through the ricochet (wiki L197/L203).
                         pieces.append(terminal(index, fuse_at, True))
@@ -210,8 +258,8 @@ class WikiArmor(object):
                     return combine(pieces)
             if effective > penetration:
                 if entered and (armed_before or (bomb and entered_deck and effective >= threshold)):
-                    return terminal(index, hit['at'], True)
-                return outcome('shatter', hit)
+                    return finish(terminal(index, hit['at'], True))
+                return finish(outcome('shatter', hit))
             penetration -= effective
             passed += 1
             direction = _turned(direction, hit.get('normal'), normalize)
@@ -227,9 +275,10 @@ class WikiArmor(object):
                         entered.append(zone)
                         if zone != 'Hull':
                             last['zone'] = zone
+            index += 1
         if fuse_at is not None:
-            return terminal(len(plates), fuse_at)
-        return outcome('overpenetration' if crossed_hull else 'shatter', plates[-1])
+            return finish(terminal(len(plates), fuse_at))
+        return finish(outcome('overpenetration' if crossed_hull else 'shatter', plates[-1]))
 
 
 STYLES = {'stock': StockArmor(), 'wiki': WikiArmor()}

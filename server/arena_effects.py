@@ -513,7 +513,8 @@ class Effects(object):
             return None
         result = self.armor_style.shell_result(ammunition,crossings,speed,(event['shot']*.61803398875)%1.,
                                                bomb=event['kind']==BOMB,sections=other.armor.sections,
-                                               factor=self.damage_factors.get(event['owner'],1.))
+                                               factor=self.damage_factors.get(event['owner'],1.),
+                                               armor=other.armor)
         result.update(owner=event['owner'],target=other.identity,item=event['item'],
                       speed=speed,source=event['source'],weapon=event['kind'])
         return plate['point'],result['kind']!='miss',result['damage'],result

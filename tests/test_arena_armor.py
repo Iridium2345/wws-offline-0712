@@ -201,6 +201,18 @@ class ArmorStrategies(unittest.TestCase):
         self.assertEqual((wiki['kind'], wiki['damage'], wiki['section']),
                          ('penetration', 4884, 'St'))
 
+    def test_normalization_turns_the_flight_path_toward_the_plate_normal(self):
+        import math
+        from arena_armor_style import style
+        n1 = (math.cos(math.radians(40.)), math.sin(math.radians(40.)), 0.)
+        n2 = (math.cos(math.radians(47.)), math.sin(math.radians(47.)), 0.)
+        hits = [self.hit(25., 40., 0., 'Cas_Belt', normal=n1, axis=(1., 0., 0.)),
+                self.hit(100., 47., 2., 'Cit_Belt', normal=n2, axis=(1., 0., 0.))]
+        stock = style('stock').shell_result(self.ap, hits, 780., roll=.02)
+        wiki = style('wiki').shell_result(self.ap, hits, 780., roll=.02)
+        self.assertEqual((stock['kind'], stock['damage']), ('ricochet', 0))
+        self.assertEqual((wiki['kind'], wiki['damage']), ('overpenetration', 1480))
+
     def test_unknown_armor_style_is_rejected(self):
         from arena_armor_style import style
         self.assertRaises(ValueError,style,'unknown')

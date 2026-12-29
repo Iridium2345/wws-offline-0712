@@ -437,7 +437,7 @@ class HullArmor(object):
             angle = math.degrees(math.acos(min(1.,max(0.,abs(dot(unit,normal))))))
             hits.append(dict(at=at,material=material,plate=self.plates[material],name=name,
                              local=tuple(a+v*at for a,v in zip(origin,unit)),axis=unit,
-                             entering=dot(unit,normal)>0.,
+                             entering=dot(unit,normal)>0.,normal=normal,
                              angle=angle,point=tuple(a+v*at for a,v in zip(start,world_direction))))
         return hits
 
@@ -469,7 +469,7 @@ class HullArmor(object):
                 angle = math.degrees(math.acos(min(1.,abs(dot(unit,normal)))))
                 entry = tuple(p+v*fraction for p,v in zip(start,vector))
                 hits = [dict(at=0.,point=point,material=material,plate=self.plates[material],
-                             local=entry,axis=unit,entering=dot(unit,normal)>0.,
+                             local=entry,axis=unit,entering=dot(unit,normal)>0.,normal=normal,
                              name=MATERIALS[material&65535],angle=angle)]
                 if interior:
                     exit = tuple(p+v*self.diameter for p,v in zip(entry,unit))

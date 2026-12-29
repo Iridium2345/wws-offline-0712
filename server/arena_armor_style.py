@@ -13,6 +13,37 @@ from arena_ballistics import METRES_PER_UNIT
 NON_CITADEL = ('Bow', 'St', 'SS', 'SSC', 'Cas', 'OCit')
 
 
+def _incidence(direction, hit):
+    """Angle between the current flight direction and the plate normal."""
+    normal = hit.get('normal')
+    if direction is None or normal is None:
+        return hit['angle']
+    cosine = sum(a * b for a, b in zip(direction, normal))
+    return math.degrees(math.acos(min(1., abs(cosine))))
+
+
+def _turned(direction, normal, degrees):
+    """Rotate the flight direction toward the plate normal after penetration."""
+    if direction is None or normal is None or degrees <= 0.:
+        return direction
+    along = sum(a * b for a, b in zip(direction, normal))
+    if along < 0.:
+        normal = tuple(-c for c in normal)
+        along = -along
+    if along >= 1. - 1.e-12:
+        return direction
+    step = min(math.radians(degrees), math.acos(along))
+    across = [normal[i] - along * direction[i] for i in (0, 1, 2)]
+    length = math.sqrt(sum(c * c for c in across))
+    if length < 1.e-12:
+        return direction
+    across = [c / length for c in across]
+    cosine, sine = math.cos(step), math.sin(step)
+    turned = [direction[i] * cosine + across[i] * sine for i in (0, 1, 2)]
+    size = math.sqrt(sum(c * c for c in turned))
+    return tuple(c / size for c in turned)
+
+
 def _burst_compartment(parts, entered, last, location):
     """Compartment of a burst that is geometrically inside the hull.
 
@@ -124,6 +155,7 @@ class WikiArmor(object):
         entered = []
         crossed_hull = entered_deck = False
         passed = 0
+        direction = plates[0].get('axis')
         last = {'zone': None}
 
         def terminal(index, at, stop=False):
@@ -150,7 +182,7 @@ class WikiArmor(object):
                             entered.remove(zone)
                 continue
             armed_before = fuse_at is not None
-            angle, plate = hit['angle'], hit['plate']
+            angle, plate = _incidence(direction, hit), hit['plate']
             effective = plate / max(.001, math.cos(math.radians(max(0., angle - normalize))))
             if effective >= threshold and fuse_at is None:
                 fuse_at = hit['at'] + speed * shell.get('bulletDetonator', 0.) / METRES_PER_UNIT
@@ -182,6 +214,7 @@ class WikiArmor(object):
                 return outcome('shatter', hit)
             penetration -= effective
             passed += 1
+            direction = _turned(direction, hit.get('normal'), normalize)
             if bomb and hit['name'] in HULL_DECKS:
                 entered_deck = True
             zone = _zone(hit, parts)

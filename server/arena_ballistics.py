@@ -269,6 +269,24 @@ def _drag(ammunition):
     return .5 * math.pi * radius**2 * ammunition['bulletAirDrag'] * SEA_LEVEL_DENSITY / ammunition['bulletMass']
 
 
+WATER_FIELDS = ('bulletWaterDrag', 'bulletUnderwaterDistFactor',
+                'bulletUnderwaterPenetrationFactor', 'waterRefractionReflectDeltaAngleInterval')
+
+
+def require_water_fields(shells):
+    """Reject AP rows exported before the underwater leg parameters existed."""
+    for key in sorted(shells, key=str):
+        row = shells[key]
+        if row.get('ammoType') != 'AP':
+            continue
+        lost = [name for name in WATER_FIELDS if name not in row]
+        if lost:
+            raise ValueError(
+                'AP shell %s lacks %s; regenerate server/data/arena_battle.json with '
+                'tools/arena_battle_export.py and the supplemental ship package'
+                % (key, ', '.join(lost)))
+
+
 def _water_drag(ammunition):
     # The recorded native sweep in tests/test_arena_sections.py has a 460 mm AP
     # shell entering water 2.49 m short of the Musashi belt make no contact.

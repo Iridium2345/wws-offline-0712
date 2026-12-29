@@ -85,6 +85,21 @@ class GunneryTests(unittest.TestCase):
         flat.submerge(ammo, 200., 1.)
         self.assertAlmostEqual(flat.at(200.05)[1], flat.at(200.)[1], places=9)
 
+    def test_ap_shells_must_carry_the_water_parameters(self):
+        full = dict(ammoType='AP', bulletWaterDrag=10., bulletUnderwaterDistFactor=.8,
+                    bulletUnderwaterPenetrationFactor=.9,
+                    waterRefractionReflectDeltaAngleInterval=[2., 6.])
+        shell.require_water_fields({'1': full})
+        shell.require_water_fields({'2': dict(ammoType='HE')})
+        for field in ('bulletWaterDrag', 'bulletUnderwaterDistFactor',
+                      'bulletUnderwaterPenetrationFactor',
+                      'waterRefractionReflectDeltaAngleInterval'):
+            broken = dict(full)
+            broken.pop(field)
+            with self.assertRaises(ValueError) as caught:
+                shell.require_water_fields({'1': broken})
+            self.assertIn(field, str(caught.exception))
+
     def test_wargaming_draw_matches_reverse_engineered_sigma_quantiles(self):
         rng = random.Random(1219756)
         strategy = spread.style('wargaming')

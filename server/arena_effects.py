@@ -6,12 +6,14 @@ from arena_dispersion import ellipse, style as dispersion_style
 from arena_armor_style import style as armor_style
 import os
 from collections import Counter
-from arena_ballistics import METRES_PER_UNIT, FLIGHT_TIME_SCALE, native_time_left, solve_shell, ShellPath
+from arena_ballistics import METRES_PER_UNIT, FLIGHT_TIME_SCALE, native_time_left, solve_shell, ShellPath, require_water_fields
 from ship_extensions import extend
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'arena_battle.json'), 'rb') as f:
     CATALOG = json.load(f)
 extend(CATALOG, 'battle')
+require_water_fields(CATALOG['shells'])
+require_water_fields(CATALOG['bombs'])
 
 def bind_sections():
     """Bind data to the fitted module. One mesh can serve several ships."""

@@ -168,6 +168,39 @@ class ArmorStrategies(unittest.TestCase):
         self.assertEqual(self.resolve(hits,'stock',300.)['kind'],'shatter')
         self.assertEqual(self.resolve(hits,'wiki',300.)['kind'],'overpenetration')
 
+    def test_burst_inside_the_hull_uses_the_last_crossed_compartment(self):
+        from arena_armor_style import style
+        sections = dict(apLimit=0., parts=dict(
+            Cas=dict(boxes=[[9., 9., 9., 10., 10., 10.]], coeff=.33, parent=None,
+                     transmit=0., heal=.33, hp=10000.),
+            Cit=dict(boxes=[[9., 9., 9., 10., 10., 10.]], coeff=1., parent=None,
+                     transmit=0., heal=.1, hp=10000.),
+            St=dict(boxes=[[-1., -1., -1., 1., 1., 1.]], coeff=.33, parent=None,
+                    transmit=0., heal=.33, hp=10000.)))
+        hits = [self.hit(100., 0., 0., 'Cas_Belt'),
+                self.hit(100., 0., .2, 'Cas_Belt', entering=False),
+                self.hit(40., 0., 2., 'Cit_Belt')]
+        stock = style('stock').shell_result(self.ap, hits, 780., sections=sections)
+        wiki = style('wiki').shell_result(self.ap, hits, 780., sections=sections)
+        self.assertEqual((stock['kind'], stock['damage']), ('overpenetration', 1480))
+        self.assertEqual((wiki['kind'], wiki['damage'], wiki['section']),
+                         ('penetration', 4884, 'Cas'))
+
+    def test_burst_inside_a_compartment_box_wins_when_the_stack_is_empty(self):
+        from arena_armor_style import style
+        sections = dict(apLimit=0., parts=dict(
+            Cas=dict(boxes=[[9., 9., 9., 10., 10., 10.]], coeff=.33, parent=None,
+                     transmit=0., heal=.33, hp=10000.),
+            St=dict(boxes=[[-1., -1., -1., 1., 1., 1.]], coeff=.33, parent=None,
+                    transmit=0., heal=.33, hp=10000.)))
+        hits = [self.hit(100., 0., 0., 'Cas_Belt', local=(-.75, .05, 0.), axis=(1., 0., 0.)),
+                self.hit(100., 0., .2, 'Cas_Belt', entering=False, local=(-.75, .05, 0.),
+                         axis=(1., 0., 0.)),
+                self.hit(40., 0., 2., 'Cit_Belt', local=(-.75, .05, 0.), axis=(1., 0., 0.))]
+        wiki = style('wiki').shell_result(self.ap, hits, 780., sections=sections)
+        self.assertEqual((wiki['kind'], wiki['damage'], wiki['section']),
+                         ('penetration', 4884, 'St'))
+
     def test_unknown_armor_style_is_rejected(self):
         from arena_armor_style import style
         self.assertRaises(ValueError,style,'unknown')

@@ -6,9 +6,28 @@ change can be switched back from the local settings page.
 import math
 
 import arena_armor as armor
-from arena_armor import _ordered_layers, _zone, _compartment, _shares, _location
+from arena_armor import _ordered_layers, _zone, _compartment, _shares, _location, _inside
 from arena_armor import HULL_DECKS
 from arena_ballistics import METRES_PER_UNIT
+
+NON_CITADEL = ('Bow', 'St', 'SS', 'SSC', 'Cas', 'OCit')
+
+
+def _burst_compartment(parts, entered, last, location):
+    """Compartment of a burst that is geometrically inside the hull.
+
+    The fitted per-compartment boxes can miss a point between panels. Fall
+    back to the box that does contain the point, then to the compartment the
+    shell last crossed into, neither of which reads a face normal.
+    """
+    if parts and location:
+        for name in NON_CITADEL:
+            if name in parts and parts[name]['boxes'] and _inside(parts[name]['boxes'], location):
+                return name
+    for name in reversed(entered):
+        if name != 'Hull':
+            return name
+    return last
 
 
 class StockArmor(object):
@@ -105,12 +124,15 @@ class WikiArmor(object):
         entered = []
         crossed_hull = entered_deck = False
         passed = 0
+        last = {'zone': None}
 
         def terminal(index, at, stop=False):
             location = _location(first, at)
             zone = _compartment(parts, entered, location, plates[index:])
             if zone is None and stop and entered:
                 zone = entered[-1]
+            if zone is None and at <= plates[-1]['at']:
+                zone = _burst_compartment(parts, entered, last['zone'], location)
             if zone is not None:
                 return outcome('citadel' if zone == 'Cit' else 'penetration',
                                plates[index] if stop else plates[index - 1], zone, location)
@@ -170,6 +192,8 @@ class WikiArmor(object):
                         entered.remove(zone)
                     if hit.get('entering', True):
                         entered.append(zone)
+                        if zone != 'Hull':
+                            last['zone'] = zone
         if fuse_at is not None:
             return terminal(len(plates), fuse_at)
         return outcome('overpenetration' if crossed_hull else 'shatter', plates[-1])

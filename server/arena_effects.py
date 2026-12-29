@@ -355,10 +355,12 @@ class Effects(object):
                 if land and water and path*land[0]>water[0]:
                     land = None
                 limit = path*land[0] if land else (water[0] if water else path)
+                if land is None and ammunition:
+                    limit = flight.submerge(ammunition,limit,((self.serial % 65535 + 1)*.61803398875) % 1.)
                 land_at = now+flight.seconds(limit) if land else None
                 approach = now+flight.seconds(max(0.,path-SHELL_CONTACT_APPROACH))
                 key = self._add(owner.identity, MAIN if secondary is None else SECONDARY,
-                                power,0.,water[1] if water else point,now+(flight.seconds(water[0]) if water else delay),
+                                power,0.,water[1] if water else point,now+flight.seconds(limit),
                                 source,True,item=item,approach=approach,origin=pos,flight=flight,limit=limit,
                                 land=land[1] if land else None,land_at=land_at,
                                 born=now,path=path,trajectory=trajectory,axis=axis,boosted=boosted)
@@ -503,8 +505,9 @@ class Effects(object):
         point = crossings[0]['point']
         if not self.armored:
             return point,True,event['power'],None
-        speed = (flight.trajectory.at_distance(travel).speed if flight.trajectory else
-                 ammo['bulletSpeed']*math.exp(-flight.drag*travel*BALLISTIC_METRES_PER_UNIT))
+        speed = flight.speed(travel, ammo)
+        if flight.submerged(travel):
+            ammo = dict(ammo,bulletKrupp=ammo.get('bulletKrupp',0.)*ammo.get('bulletUnderwaterPenetrationFactor',1.))
         return self._score_armor(event,other,ammo,crossings,speed)
 
     def _score_armor(self,event,other,ammunition,crossings,speed):
@@ -693,7 +696,7 @@ class Effects(object):
                 if 'flight' in event:
                     flight = event['flight']
                     along = travel/max(1.e-9,math.hypot(flight.dx,flight.dz))
-                    when = event['born']+flight.seconds(min(along,flight.length))
+                    when = event['born']+flight.seconds(min(along,flight.end))
                 elif 'vector' in event:
                     vx,_,vz = event['vector']
                     when = event['born']+travel/max(1.e-9,math.hypot(vx,vz))

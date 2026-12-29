@@ -460,9 +460,10 @@ class HullArmor(object):
                 fraction = min(1.,fraction)
                 along = a+(b-a)*fraction
                 point = flight.at(along)
-                if point[1]<-1.e-6:
+                if point[1]<-1.e-6 and not flight.submerged(along):
                     return None
-                # The finite sweep above is the sole admission criterion.
+                # The finite sweep above is the sole admission criterion,
+                # except for the fused underwater leg of a shell in the sea.
                 # Deeper sections are considered only after a real entry.
                 length = math.sqrt(dot(vector,vector))
                 unit = tuple(v/length for v in vector)

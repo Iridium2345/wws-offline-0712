@@ -90,8 +90,9 @@ def _shares(parts,section):
 def commit_damage(result,remaining):
     """Spend independent location pools only on the selected impact."""
     shares = result.pop('_shares',())
+    flat = result.pop('_flat',0.)
     if shares:
-        total = 0.
+        total = flat
         for part,hp,amount in shares:
             left = remaining.get(part,hp)
             spent = min(left,amount)

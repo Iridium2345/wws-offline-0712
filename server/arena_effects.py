@@ -3,6 +3,7 @@ import json
 import math
 import random
 from arena_dispersion import ellipse, style as dispersion_style
+from arena_armor_style import style as armor_style
 import os
 from collections import Counter
 from arena_ballistics import METRES_PER_UNIT, FLIGHT_TIME_SCALE, native_time_left, solve_shell, ShellPath
@@ -253,6 +254,7 @@ class Effects(object):
         self.damage_factors = {}
         self.main_dispersion = {}
         self.dispersion_style = dispersion_style('lesta')
+        self.armor_style = armor_style('stock')
         self.dispersion_rng = random.Random()
         self.track_potential = False
         self.potential = 0.
@@ -506,13 +508,12 @@ class Effects(object):
         return self._score_armor(event,other,ammo,crossings,speed)
 
     def _score_armor(self,event,other,ammunition,crossings,speed):
-        from arena_armor import shell_result
         plate = next((hit for hit in crossings if hit['plate']>0.),None)
         if plate is None:
             return None
-        result = shell_result(ammunition,crossings,speed,(event['shot']*.61803398875)%1.,
-                              bomb=event['kind']==BOMB,sections=other.armor.sections,
-                              factor=self.damage_factors.get(event['owner'],1.))
+        result = self.armor_style.shell_result(ammunition,crossings,speed,(event['shot']*.61803398875)%1.,
+                                               bomb=event['kind']==BOMB,sections=other.armor.sections,
+                                               factor=self.damage_factors.get(event['owner'],1.))
         result.update(owner=event['owner'],target=other.identity,item=event['item'],
                       speed=speed,source=event['source'],weapon=event['kind'])
         return plate['point'],result['kind']!='miss',result['damage'],result

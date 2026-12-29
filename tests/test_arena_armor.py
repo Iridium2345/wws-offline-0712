@@ -112,9 +112,9 @@ class ArmorStrategies(unittest.TestCase):
         row.update(extra)
         return row
 
-    def resolve(self,hits,strategy='wiki'):
+    def resolve(self,hits,strategy='wiki',speed=780.):
         from arena_armor_style import style
-        return style(strategy).shell_result(self.ap,hits,780.)
+        return style(strategy).shell_result(self.ap,hits,speed)
 
     def test_stock_style_keeps_the_original_shell_result(self):
         hits = [self.hit(25.,0.,0.,'Cas_Belt'),self.hit(100.,75.,2.,'Cit_Belt')]
@@ -150,6 +150,23 @@ class ArmorStrategies(unittest.TestCase):
         self.assertEqual((stock['kind'],stock['damage']),('ricochet',0))
         self.assertNotEqual((wiki['kind'],wiki['damage']),('ricochet',0))
         self.assertEqual(wiki['damage'],1480)
+
+    def test_exit_faces_do_not_ricochet_or_spend_penetration(self):
+        hits = [self.hit(25.,0.,0.,'Cas_Belt'),
+                self.hit(40.,75.,.2,'Cas_Belt',entering=False),
+                self.hit(40.,0.,.4,'Cas_Belt')]
+        stock = self.resolve(hits,'stock')
+        wiki = self.resolve(hits)
+        self.assertEqual((stock['kind'],stock['damage']),('ricochet',0))
+        self.assertEqual((wiki['kind'],wiki['damage']),('overpenetration',1480))
+        # 460 mm AP at 300 m/s penetrates about 236 mm: three 70 mm entry
+        # faces fit, four do not. The back face must not spend thickness.
+        hits = [self.hit(70.,0.,0.,'Cas_Belt',entering=True),
+                self.hit(70.,0.,.2,'Cas_Belt',entering=False),
+                self.hit(70.,0.,.4,'Cas_Belt',entering=True),
+                self.hit(70.,0.,.6,'Cas_Belt',entering=True)]
+        self.assertEqual(self.resolve(hits,'stock',300.)['kind'],'shatter')
+        self.assertEqual(self.resolve(hits,'wiki',300.)['kind'],'overpenetration')
 
     def test_unknown_armor_style_is_rejected(self):
         from arena_armor_style import style

@@ -119,6 +119,14 @@ class WikiArmor(object):
         for index, hit in enumerate(plates):
             if fuse_at is not None and hit['at'] >= fuse_at:
                 return terminal(index, fuse_at)
+            if not hit.get('entering', True):
+                zone = _zone(hit, parts)
+                if zone is not None:
+                    crossed_hull = True
+                    if zone != 'Hull' or not entered:
+                        if zone in entered:
+                            entered.remove(zone)
+                continue
             armed_before = fuse_at is not None
             angle, plate = hit['angle'], hit['plate']
             effective = plate / max(.001, math.cos(math.radians(max(0., angle - normalize))))
